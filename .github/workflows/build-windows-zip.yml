@@ -1,0 +1,52 @@
+name: Build Windows ZIP
+on:
+  workflow_dispatch:
+    inputs:
+      note:
+        description: 'optional'
+        required: false
+        default: 'manual'
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.38.x'
+          channel: stable
+          cache: true
+      - run: flutter config --enable-windows-desktop
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $appDir = '.'
+          if (Test-Path 'simple_live_app/pubspec.yaml') { $appDir = 'simple_live_app' }
+          Push-Location $appDir
+          flutter pub get
+          flutter build windows --release
+          Pop-Location
+          $rel = ''
+          foreach ($c in @((Join-Path $appDir 'build/windows/x64/runner/Release'), (Join-Path $appDir 'build/windows/runner/Release'))) {
+            if (Test-Path $c) { $rel = $c; break }
+          }
+          if ($rel -eq '') {
+            $exe = Get-ChildItem (Join-Path $appDir 'build/windows') -Recurse -Filter *.exe | Where-Object { $_.DirectoryName -like '*Release*' } | Select-Object -First 1
+            if (-not $exe) { throw 'build output not found' }
+            $rel = $exe.DirectoryName
+          }
+          $ver = 'dev'
+          $m = Select-String -Path (Join-Path $appDir 'pubspec.yaml') -Pattern '^version:\s*(\S+)' | Select-Object -First 1
+          if ($m) { $ver = $m.Matches[0].Groups[1].Value.Split('+')[0] }
+          $stage = Join-Path $env:RUNNER_TEMP 'pkg'
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+          Copy-Item (Join-Path $rel '*') $stage -Recurse -Force
+          $zip = 'app_' + $ver + '_windows_x64.zip'
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -Force
+          'zip=' + $zip | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: app_*_windows_x64.zip
+          retention-days: 30
+          if-no-files-found: error
