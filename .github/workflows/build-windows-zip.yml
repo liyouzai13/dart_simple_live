@@ -18,8 +18,11 @@ jobs:
           cache: true
       - run: flutter config --enable-windows-desktop
       - shell: pwsh
+        env:
+          CL: /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
         run: |
           $ErrorActionPreference = 'Stop'
+          $env:CL = '/D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS'
           $appDir = '.'
           if (Test-Path 'simple_live_app/pubspec.yaml') { $appDir = 'simple_live_app' }
           Push-Location $appDir
