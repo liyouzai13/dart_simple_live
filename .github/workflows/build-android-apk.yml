@@ -1,6 +1,8 @@
 name: Build Android APK
 on:
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -33,10 +35,26 @@ jobs:
           # 该文件缺失时 gradle 里 keystoreProperties[keyAlias] as String 会报
           # null cannot be cast to non-null type kotlin.String，构建直接失败。
           # 这里自动生成一套临时签名（只适合自己装机用，不能上架商店）。
-          if [ ! -f android/key.properties ]; then
-            echo 生成临时签名 android/key.properties
+          # 固定签名：仓库里有 android/app/obc_signing.jks 就直接用，
+          # 没有就生成一次并回写仓库，之后每次构建都用同一把钥匙，新 apk 才能覆盖升级。
+          KS=android/app/obc_signing.jks
+          KP=android/key.properties
+          if [ ! -f $KS ] && [ -f $KP ]; then
+            OLD=$(grep -m1 '^storeFile=' $KP | sed 's/storeFile=//' | tr -d ' \r')
+            if [ -n $OLD ] && [ -f android/app/$OLD ]; then KS=android/app/$OLD; fi
+          fi
+          if [ -f $KS ]; then
+            echo 复用仓库里的固定签名 $KS
+            if [ ! -f $KP ]; then
+              printf 'storePassword=obcpass123\nkeyPassword=obcpass123\nkeyAlias=obc\nstoreFile=%s\n' $(basename $KS) > $KP
+            fi
+          else
+            echo 首次构建：生成固定签名并回写仓库
             keytool -genkeypair -v -keystore android/app/obc_signing.jks -storepass obcpass123 -keypass obcpass123 -alias obc -keyalg RSA -keysize 2048 -validity 10000 -dname CN=OpenBuildCloud,O=OpenBuildCloud,C=CN > /dev/null 2>&1
-            printf 'storePassword=obcpass123\nkeyPassword=obcpass123\nkeyAlias=obc\nstoreFile=obc_signing.jks\n' > android/key.properties
+            printf 'storePassword=obcpass123\nkeyPassword=obcpass123\nkeyAlias=obc\nstoreFile=obc_signing.jks\n' > $KP
+            git add -f android/app/obc_signing.jks $KP
+            git -c user.name=OpenBuildCloud -c user.email=obc@users.noreply.github.com commit -m 'chore: add fixed android signing key' > /dev/null 2>&1 || true
+            git push origin HEAD > /dev/null 2>&1 || echo 回写签名失败：当前令牌没有写权限，本次签名只对这次构建有效
           fi
           # auto_orientation_v2 2.4.7 的 android/build.gradle 用了 AGP 9 才有的 kotlin{} 扩展，
           # 在 AGP 8.x 下会报 Could not find method kotlin()，锁回 2.4.6。
