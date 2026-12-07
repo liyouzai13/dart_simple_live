@@ -40,9 +40,14 @@ jobs:
           fi
           # auto_orientation_v2 2.4.7 的 android/build.gradle 用了 AGP 9 才有的 kotlin{} 扩展，
           # 在 AGP 8.x 下会报 Could not find method kotlin()，锁回 2.4.6。
-          if grep -q auto_orientation_v2 pubspec.yaml; then
-            printf 'dependency_overrides:\n  auto_orientation_v2: 2.4.6\n' > pubspec_overrides.yaml
+          # 几个插件的新版本要求 AGP 9 / Kotlin 2.3，Flutter 3.38 的 Gradle 模板跑到一半就会炸，
+          # 这里按需把它们锁回能编译的老版本（只影响打包，不改仓库源码）。
+          OVR=pubspec_overrides.yaml
+          if grep -q auto_orientation_v2 pubspec.yaml; then printf 'dependency_overrides:\n  auto_orientation_v2: 2.4.6\n' > $OVR; fi
+          if grep -q dynamic_color pubspec.yaml; then
+            if [ -f $OVR ]; then printf '  dynamic_color: 1.8.1\n' >> $OVR; else printf 'dependency_overrides:\n  dynamic_color: 1.8.1\n' > $OVR; fi
           fi
+          cat $OVR 2>/dev/null || true
           flutter pub get
           flutter build apk --release
           VER=$(grep -m1 '^version:' pubspec.yaml | sed 's/version: *//' | cut -d+ -f1 | tr -d ' ')
