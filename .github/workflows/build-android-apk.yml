@@ -43,11 +43,15 @@ jobs:
           # 几个插件的新版本要求 AGP 9 / Kotlin 2.3，Flutter 3.38 的 Gradle 模板跑到一半就会炸，
           # 这里按需把它们锁回能编译的老版本（只影响打包，不改仓库源码）。
           OVR=pubspec_overrides.yaml
-          if grep -q auto_orientation_v2 pubspec.yaml; then printf 'dependency_overrides:\n  auto_orientation_v2: 2.4.6\n' > $OVR; fi
+          if grep -q auto_orientation_v2 pubspec.yaml; then printf 'dependency_overrides:\n  auto_orientation_v2: 2.4.0\n' > $OVR; fi
           if grep -q dynamic_color pubspec.yaml; then
             if [ -f $OVR ]; then printf '  dynamic_color: 1.8.1\n' >> $OVR; else printf 'dependency_overrides:\n  dynamic_color: 1.8.1\n' > $OVR; fi
           fi
           cat $OVR 2>/dev/null || true
+          # 老插件自带的 Kotlin 插件版本太老（1.5 / 1.8），Gradle 8 跑不动，统一抬到 2.1.0
+          for f in $PUB_CACHE/hosted/pub.dev/*/android/build.gradle; do
+            if [ -f $f ]; then sed -i "s/kotlin_version *= *'\([0-9][0-9.]*\)'/kotlin_version = '2.1.0'/" $f; fi
+          done
           flutter pub get
           flutter build apk --release
           VER=$(grep -m1 '^version:' pubspec.yaml | sed 's/version: *//' | cut -d+ -f1 | tr -d ' ')
