@@ -38,6 +38,11 @@ jobs:
             keytool -genkeypair -v -keystore android/app/obc_signing.jks -storepass obcpass123 -keypass obcpass123 -alias obc -keyalg RSA -keysize 2048 -validity 10000 -dname CN=OpenBuildCloud,O=OpenBuildCloud,C=CN > /dev/null 2>&1
             printf 'storePassword=obcpass123\nkeyPassword=obcpass123\nkeyAlias=obc\nstoreFile=obc_signing.jks\n' > android/key.properties
           fi
+          # auto_orientation_v2 2.4.7 的 android/build.gradle 用了 AGP 9 才有的 kotlin{} 扩展，
+          # 在 AGP 8.x 下会报 Could not find method kotlin()，锁回 2.4.6。
+          if grep -q auto_orientation_v2 pubspec.yaml; then
+            printf 'dependency_overrides:\n  auto_orientation_v2: 2.4.6\n' > pubspec_overrides.yaml
+          fi
           flutter pub get
           flutter build apk --release
           VER=$(grep -m1 '^version:' pubspec.yaml | sed 's/version: *//' | cut -d+ -f1 | tr -d ' ')
