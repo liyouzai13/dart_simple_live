@@ -56,22 +56,22 @@ jobs:
           # 用 Gradle init 脚本把整个工程统一到 Java 17。
           mkdir -p $HOME/.gradle/init.d
           cat > $HOME/.gradle/init.d/obc-jvm17.gradle <<'GRADLE'
-allprojects { p ->
-    p.plugins.withId('com.android.library') {
-        p.android.compileOptions.sourceCompatibility = JavaVersion.VERSION_17
-        p.android.compileOptions.targetCompatibility = JavaVersion.VERSION_17
-    }
-    p.plugins.withId('com.android.application') {
-        p.android.compileOptions.sourceCompatibility = JavaVersion.VERSION_17
-        p.android.compileOptions.targetCompatibility = JavaVersion.VERSION_17
-    }
-    p.tasks.configureEach { t ->
-        if (t.getClass().getName().startsWith('org.jetbrains.kotlin.gradle.tasks.KotlinCompile')) {
-            try { t.kotlinOptions.jvmTarget = '17' } catch (Throwable ignored) { }
-        }
-    }
-}
-GRADLE
+          allprojects { p ->
+              p.plugins.withId('com.android.library') {
+                  p.android.compileOptions.sourceCompatibility = JavaVersion.VERSION_17
+                  p.android.compileOptions.targetCompatibility = JavaVersion.VERSION_17
+              }
+              p.plugins.withId('com.android.application') {
+                  p.android.compileOptions.sourceCompatibility = JavaVersion.VERSION_17
+                  p.android.compileOptions.targetCompatibility = JavaVersion.VERSION_17
+              }
+              p.tasks.configureEach { t ->
+                  if (t.getClass().getName().startsWith('org.jetbrains.kotlin.gradle.tasks.KotlinCompile')) {
+                      try { t.kotlinOptions.jvmTarget = '17' } catch (Throwable ignored) { }
+                  }
+              }
+          }
+          GRADLE
           flutter pub get
           flutter build apk --release
           VER=$(grep -m1 '^version:' pubspec.yaml | sed 's/version: *//' | cut -d+ -f1 | tr -d ' ')
