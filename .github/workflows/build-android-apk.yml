@@ -24,12 +24,27 @@ jobs:
         run: |
           set -e
           APP=.
-          if [ -f simple_live_app/pubspec.yaml ]; then APP=simple_live_app; fi
+          if [ ! -f pubspec.yaml ]; then
+            for d in */pubspec.yaml; do if [ -f $d ]; then APP=$(dirname $d); break; fi; done
+          fi
+          echo app dir: $APP
           cd $APP
+          # 很多 Flutter 项目把 release 签名写死在 android/key.properties：
+          # 该文件缺失时 gradle 里 keystoreProperties[keyAlias] as String 会报
+          # null cannot be cast to non-null type kotlin.String，构建直接失败。
+          # 这里自动生成一套临时签名（只适合自己装机用，不能上架商店）。
+          if [ ! -f android/key.properties ]; then
+            echo 生成临时签名 android/key.properties
+            keytool -genkeypair -v -keystore android/app/obc_signing.jks -storepass obcpass123 -keypass obcpass123 -alias obc -keyalg RSA -keysize 2048 -validity 10000 -dname CN=OpenBuildCloud,O=OpenBuildCloud,C=CN > /dev/null 2>&1
+            printf 'storePassword=obcpass123\nkeyPassword=obcpass123\nkeyAlias=obc\nstoreFile=obc_signing.jks\n' > android/key.properties
+          fi
           flutter pub get
           flutter build apk --release
           VER=$(grep -m1 '^version:' pubspec.yaml | sed 's/version: *//' | cut -d+ -f1 | tr -d ' ')
-          cp build/app/outputs/flutter-apk/app-release.apk ../android_${VER}.apk
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          if [ ! -f $APK ]; then APK=$(find build/app/outputs -name *.apk | head -n1); fi
+          ls -l $APK
+          cp $APK ../android_${VER}.apk
       - uses: actions/upload-artifact@v4
         with:
           name: android-apk
